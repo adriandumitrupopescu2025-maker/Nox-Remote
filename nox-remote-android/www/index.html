@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nox Remote Control</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+    body { background: #1a1b26; color: #a9b1d6; display: flex; height: 100vh; overflow: hidden; }
+    #sidebar { width: 320px; background: #16161e; padding: 20px; display: flex; flex-direction: column; gap: 15px; flex-shrink: 0; transition: width 0.2s ease, padding 0.2s ease; z-index: 15; }
+    body.sidebar-hidden #sidebar { width: 0; padding: 0; overflow: hidden; border: none; }
+    .card { background: #24283b; padding: 15px; border-radius: 8px; border: 1px solid #414868; }
+    .label { font-size: 11px; color: #565f89; text-transform: uppercase; font-weight: bold; }
+    .value { font-size: 20px; color: #7dcfff; font-family: monospace; margin-top: 4px; }
+    input { width: 100%; padding: 10px; background: #1a1b26; border: 1px solid #414868; border-radius: 4px; color: #fff; margin-top: 5px; text-align: center; }
+    button { width: 100%; padding: 12px; background: #7aa2f7; border: none; border-radius: 4px; color: #15161e; font-weight: bold; cursor: pointer; margin-top: 10px; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    #btn-disconnect { background: #f7768e; color: #15161e; display: none; }
+    #btn-toggle-sidebar { position: fixed; top: 10px; left: 10px; z-index: 20; width: auto; margin-top: 0; padding: 8px 12px; background: rgba(36, 40, 59, 0.85); color: #7dcfff; border: 1px solid #414868; border-radius: 6px; font-size: 14px; }
+    #main-content { flex: 1; background: #000; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; touch-action: none; }
+    video { width: 100%; height: 100%; object-fit: contain; display: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .status-row { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 13px; }
+    .status-badge { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #565f89; flex-shrink: 0; }
+    .status-ok .status-dot { background: #9ece6a; box-shadow: 0 0 6px rgba(158, 206, 106, 0.6); }
+    .status-ok { color: #9ece6a; }
+    .status-warn .status-dot { background: #e0af68; box-shadow: 0 0 6px rgba(224, 175, 104, 0.6); }
+    .status-warn { color: #e0af68; }
+    .status-err .status-dot { background: #f7768e; box-shadow: 0 0 6px rgba(247, 118, 142, 0.6); }
+    .status-err { color: #f7768e; }
+    .status-idle .status-dot { background: #565f89; }
+    .status-idle { color: #a9b1d6; }
+  </style>
+</head>
+<body>
+  <button id="btn-toggle-sidebar" title="Ascunde / Arată panoul">☰ Panou</button>
+  <div id="sidebar">
+    <h2 style="margin-top: 32px;">Nox Remote</h2>
+    <div class="card">
+      <div class="label">ID Viewer:</div>
+      <div id="my-id" class="value">...</div>
+    </div>
+    <div class="card">
+      <div class="label">Stare conexiune</div>
+      <div class="status-row">
+        <span>Semnalizare MQTT:</span>
+        <span id="mqtt-status" class="status-badge status-warn"><span class="status-dot"></span><span class="status-text">Se conectează...</span></span>
+      </div>
+      <div class="status-row">
+        <span>Tunel P2P WebRTC:</span>
+        <span id="webrtc-status" class="status-badge status-idle"><span class="status-dot"></span><span class="status-text">Inactiv</span></span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label">Conectare la partener</div>
+      <input type="text" id="target-id" placeholder="ID Partener" autocomplete="off">
+      <input type="password" id="target-pass" placeholder="Parolă Partener" autocomplete="off">
+      <button id="btn-connect">Conectare</button>
+      <button id="btn-disconnect">Deconectare</button>
+    </div>
+  </div>
+  <div id="main-content">
+    <p id="placeholder">Așteptare conexiune...</p>
+    <video id="remote-video" autoplay playsinline></video>
+  </div>
+  <script src="mqtt.min.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>

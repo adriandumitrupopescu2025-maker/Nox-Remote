@@ -1,0 +1,69 @@
+{
+  "name": "nox-remote",
+  "version": "1.0.0",
+  "desktopName": "com.nox.remote.desktop",
+  "description": "Aplicație de control la distanță peer-to-peer bazată pe WebRTC și MQTT",
+  "author": {
+    "name": "Adrian Popescu",
+    "email": "adriandumitrupopescu.2025@gmail.com"
+  },
+  "homepage": "https://github.com/adriandumitrupopescu2025-maker/Nox-Remote",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:deb": "electron-builder --linux deb",
+    "dist:win": "electron-builder --win nsis",
+    "dist:rpm": "electron-builder --linux rpm"
+  },
+  "keywords": [
+    "remote-desktop",
+    "webrtc",
+    "electron",
+    "p2p",
+    "mqtt"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "mqtt": "^5.16.1"
+  },
+  "devDependencies": {
+    "electron": "^30.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.nox.remote",
+    "productName": "Nox Remote Control",
+    "executableName": "nox-remote",
+    "files": [
+      "main.js",
+      "renderer.js",
+      "index.html",
+      "build/**/*"
+    ],
+    "icon": "build/icon.png",
+    "linux": {
+      "icon": "build/icon.png",
+      "maintainer": "Adrian Popescu <adriandumitrupopescu.2025@gmail.com>",
+      "syncDesktopName": true,
+      "target": [
+        "deb",
+        "rpm"
+      ],
+      "category": "Utility",
+      "artifactName": "Nox-Remote-${version}.${ext}"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Nox-Remote-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
