@@ -30,6 +30,30 @@ let isPointerDown = false;
 let activePointerId = null;
 let activeButton = 'left';
 
+// Gesturi touch cu 1 deget (tap = click stânga, long-press = click dreapta, drag = mutare cursor)
+let longPressTimer = null;
+let longPressTriggered = false;
+let touchStartX = 0;
+let touchStartY = 0;
+let touchStartTime = 0;
+let touchMoved = false;
+const LONG_PRESS_MS = 480;
+const TAP_MAX_MS = 280;
+const TOUCH_MOVE_THRESHOLD = 10;
+
+// Zoom / pan cu 2 degete
+let zoomScale = 1;
+let zoomPanX = 0;
+let zoomPanY = 0;
+let multiTouchActive = false;
+const activeTouches = new Map();
+let pinchStartDist = 0;
+let pinchStartScale = 1;
+let pinchStartMidX = 0;
+let pinchStartMidY = 0;
+let pinchStartPanX = 0;
+let pinchStartPanY = 0;
+
 const elMyId = document.getElementById('my-id');
 const elTargetId = document.getElementById('target-id');
 const elTargetPass = document.getElementById('target-pass');
@@ -40,6 +64,42 @@ const remoteVideo = document.getElementById('remote-video');
 const placeholder = document.getElementById('placeholder');
 const elMqttStatus = document.getElementById('mqtt-status');
 const elWebrtcStatus = document.getElementById('webrtc-status');
+
+function clearLongPressTimer() {
+  if (longPressTimer !== null) {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+  }
+}
+
+function clampPan() {
+  if (zoomScale <= 1) {
+    zoomScale = 1;
+    zoomPanX = 0;
+    zoomPanY = 0;
+    return;
+  }
+  const rect = remoteVideo.getBoundingClientRect();
+  const maxX = Math.max(0, (rect.width * (zoomScale - 1)) / 2 + 80);
+  const maxY = Math.max(0, (rect.height * (zoomScale - 1)) / 2 + 80);
+  zoomPanX = Math.max(-maxX, Math.min(maxX, zoomPanX));
+  zoomPanY = Math.max(-maxY, Math.min(maxY, zoomPanY));
+}
+
+function applyVideoTransform() {
+  clampPan();
+  remoteVideo.style.transform = `translate3d(${zoomPanX}px, ${zoomPanY}px, 0) scale(${zoomScale})`;
+}
+
+function resetZoom() {
+  zoomScale = 1;
+  zoomPanX = 0;
+  zoomPanY = 0;
+  multiTouchActive = false;
+  activeTouches.clear();
+  pinchStartDist = 0;
+  applyVideoTransform();
+}
 
 function getOrCreateViewerId() {
   const storageKey = 'nox_viewer_raw_id';
@@ -125,6 +185,13 @@ function disconnectSession(notifyPeer = true, statusMessage = 'Așteptare conexi
     peerConnection = null;
   }
 
+  clearLongPressTimer();
+  longPressTriggered = false;
+  touchStartX = 0;
+  touchStartY = 0;
+  touchStartTime = 0;
+  touchMoved = false;
+
   targetHostId = null;
   pendingAuthTargetId = null;
   pendingCandidates = [];
@@ -133,6 +200,7 @@ function disconnectSession(notifyPeer = true, statusMessage = 'Așteptare conexi
   isPointerDown = false;
   activePointerId = null;
   activeButton = 'left';
+  resetZoom();
 
   remoteVideo.srcObject = null;
   remoteVideo.style.display = 'none';
@@ -247,6 +315,13 @@ function sendRemoteInput(input) {
   }));
 }
 
+function sendClickAt(coords, button) {
+  if (!coords || !canSendRemoteInput()) return;
+  sendRemoteInput({ action: 'mousemove', x: coords.x, y: coords.y });
+  sendRemoteInput({ action: 'mousedown', button, x: coords.x, y: coords.y });
+  sendRemoteInput({ action: 'mouseup', button, x: coords.x, y: coords.y });
+}
+
 function getNormalizedCoordinates(clientX, clientY) {
   if (document.hidden) return null;
 
@@ -303,7 +378,29 @@ function releasePointerHold(e) {
   activeButton = 'left';
 }
 
+function initPinchState() {
+  const pts = Array.from(activeTouches.values());
+  if (pts.length < 2) return;
+  const [p1, p2] = pts;
+  pinchStartDist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+  pinchStartScale = zoomScale;
+  pinchStartMidX = (p1.x + p2.x) / 2;
+  pinchStartMidY = (p1.y + p2.y) / 2;
+  pinchStartPanX = zoomPanX;
+  pinchStartPanY = zoomPanY;
+}
+
 function setupInputListeners() {
+  document.addEventListener('selectstart', (e) => {
+    if (document.body.classList.contains('sidebar-hidden') || remoteVideo.contains(e.target)) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  remoteVideo.addEventListener('dragstart', (e) => {
+    e.preventDefault();
+  });
+
   remoteVideo.addEventListener('contextmenu', (e) => {
     e.preventDefault();
   });
@@ -312,6 +409,46 @@ function setupInputListeners() {
     if (!canSendRemoteInput()) return;
     e.preventDefault();
 
+    if (e.pointerType === 'touch') {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activeTouches.size >= 2) {
+        multiTouchActive = true;
+        clearLongPressTimer();
+        longPressTriggered = false;
+        isPointerDown = false;
+        activePointerId = null;
+        initPinchState();
+        return;
+      }
+
+      if (multiTouchActive) return;
+
+      const coords = getNormalizedCoordinates(e.clientX, e.clientY);
+      if (!coords) return;
+
+      touchStartX = e.clientX;
+      touchStartY = e.clientY;
+      touchStartTime = Date.now();
+      touchMoved = false;
+      longPressTriggered = false;
+      activePointerId = e.pointerId;
+      isPointerDown = true;
+
+      clearLongPressTimer();
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        if (!touchMoved && !multiTouchActive && activeTouches.size === 1 && canSendRemoteInput()) {
+          longPressTriggered = true;
+          sendClickAt(coords, 'right');
+        }
+      }, LONG_PRESS_MS);
+
+      sendRemoteInput({ action: 'mousemove', x: coords.x, y: coords.y });
+      return;
+    }
+
+    // Mouse fizic
     const coords = getNormalizedCoordinates(e.clientX, e.clientY);
     if (!coords) return;
 
@@ -329,7 +466,35 @@ function setupInputListeners() {
 
   remoteVideo.addEventListener('pointermove', (e) => {
     if (!canSendRemoteInput()) return;
-    if (e.pointerType === 'touch' && !isPointerDown) return;
+
+    if (e.pointerType === 'touch') {
+      if (activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (multiTouchActive || activeTouches.size >= 2) {
+        if (activeTouches.size >= 2) {
+          const pts = Array.from(activeTouches.values());
+          const [p1, p2] = pts;
+          const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+          const midX = (p1.x + p2.x) / 2;
+          const midY = (p1.y + p2.y) / 2;
+
+          zoomScale = Math.max(1, Math.min(5, pinchStartScale * (dist / pinchStartDist)));
+          zoomPanX = pinchStartPanX + (midX - pinchStartMidX);
+          zoomPanY = pinchStartPanY + (midY - pinchStartMidY);
+          applyVideoTransform();
+        }
+        return;
+      }
+
+      if (!touchMoved && Math.hypot(e.clientX - touchStartX, e.clientY - touchStartY) > TOUCH_MOVE_THRESHOLD) {
+        touchMoved = true;
+        clearLongPressTimer();
+      }
+
+      if (!isPointerDown || e.pointerId !== activePointerId) return;
+    }
 
     const now = Date.now();
     if (now - lastMoveSent < 16) return;
@@ -342,14 +507,74 @@ function setupInputListeners() {
   });
 
   remoteVideo.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') {
+      clearLongPressTimer();
+      const wasLongPress = longPressTriggered;
+      longPressTriggered = false;
+      activeTouches.delete(e.pointerId);
+
+      if (activeTouches.size >= 2) {
+        initPinchState();
+        return;
+      }
+
+      if (activeTouches.size === 0) {
+        pinchStartDist = 0;
+        if (multiTouchActive) {
+          multiTouchActive = false;
+          if (zoomScale <= 1.05) resetZoom();
+          return;
+        }
+      }
+
+      const elapsed = Date.now() - touchStartTime;
+      const movedDist = Math.hypot(e.clientX - touchStartX, e.clientY - touchStartY);
+
+      if (!wasLongPress && !multiTouchActive && !touchMoved && movedDist <= TOUCH_MOVE_THRESHOLD && elapsed <= TAP_MAX_MS) {
+        const coords = getNormalizedCoordinates(e.clientX, e.clientY);
+        sendClickAt(coords, 'left');
+      }
+
+      if (e.pointerId === activePointerId) {
+        isPointerDown = false;
+        activePointerId = null;
+      }
+      touchMoved = false;
+      return;
+    }
+
     releasePointerHold(e);
   });
 
   remoteVideo.addEventListener('pointercancel', (e) => {
+    if (e.pointerType === 'touch') {
+      clearLongPressTimer();
+      longPressTriggered = false;
+      touchMoved = false;
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2) {
+        pinchStartDist = 0;
+      }
+      if (activeTouches.size === 0) {
+        multiTouchActive = false;
+      }
+      if (e.pointerId === activePointerId) {
+        isPointerDown = false;
+        activePointerId = null;
+      }
+      return;
+    }
+
     releasePointerHold(e);
   });
 
   window.addEventListener('blur', () => {
+    clearLongPressTimer();
+    longPressTriggered = false;
+    touchMoved = false;
+    multiTouchActive = false;
+    activeTouches.clear();
+    pinchStartDist = 0;
     releasePointerHold({});
   });
 
@@ -411,6 +636,7 @@ async function startViewerCall(hostId) {
       remoteVideo.srcObject = event.streams[0];
       placeholder.style.display = 'none';
       remoteVideo.style.display = 'block';
+      resetZoom();
       setWebrtcStatus('ok', 'Conectat P2P');
       setSidebarHidden(true);
     }
