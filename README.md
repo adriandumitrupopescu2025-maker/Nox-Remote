@@ -75,8 +75,10 @@ npm run dist:win
 
 # Nox Remote Android
 
-* **Nox Remote Android** este o soluție ușoară de control la distanță (Remote Desktop) bazată pe **WebRTC (P2P)** și semnalizare **MQTT**, conceput să se conecteze la un host Nox Remote Desktop (Electron pe Linux sau Windows).
-* **Nox Remote Android** este exclusiv un client de vizualizare (viewer).
+**Nox Remote Android** este o soluție ușoară de control la distanță (Remote Desktop) bazată pe **WebRTC (P2P)** și semnalizare **MQTT**, compusă din două componente:
+1. **Nox Remote Desktop (Host & Viewer)** — aplicație Electron pentru Linux și Windows.
+2. **Nox Remote Viewer (Android)** — aplicație mobilă construită cu Capacitor pentru vizualizare și control tactil complet (click, drag & drop, scroll).
+
 ---
 
 ## Caracteristici principale
@@ -133,14 +135,12 @@ npm install @capacitor/core @capacitor/cli @capacitor/android
 # 2. Inițializare configurație Capacitor (înlocuiește "application ID" cu un ID valid, ex: com.nox.remote.viewer)
 npx cap init "Nox Remote Viewer" "application ID" --web-dir=www
 
-# 3. Generare iconițe Android din ./assets/icon.png
-npx @capacitor/assets generate --android
-
-# 4. Inițializare proiect nativ Android și copiere fișiere web
+# 3. Inițializare proiect nativ Android, Generare iconițe Android din ./assets/icon.png și Copiere fișiere web
 npx cap add android
+npx @capacitor/assets generate --android
 npx cap copy android
 
-# 5. Compilare APK
+# 4. Compilare APK
 cd android
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew assembleDebug
 ```
@@ -168,4 +168,5 @@ APK-ul rezultat va fi generat în:
 
 * Parolele de sesiune sunt generate aleatoriu la fiecare pornire a aplicației host.
 * Fluxul video și comenzile de control circulă direct între dispozitive prin **WebRTC criptat (DTLS/SRTP)**.
+* Cheile de semnare (`.jks` / `.keystore`) și artefactele de build sunt excluse prin `.gitignore` și nu sunt stocate în repository.ptat (DTLS/SRTP)**.
 * Cheile de semnare (`.jks` / `.keystore`) și artefactele de build sunt excluse prin `.gitignore` și nu sunt stocate în repository.
